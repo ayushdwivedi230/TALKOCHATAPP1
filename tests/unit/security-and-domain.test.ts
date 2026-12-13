@@ -13,6 +13,7 @@ import {
 import { normalizeMimeType } from "../../server/services/uploads.service";
 import { canonicalPair } from "../../server/repositories/friends.repository";
 import { rtcService } from "../../server/services/rtc.service";
+import { normalizeDatabaseConnectionString } from "../../server/db";
 import { WsPresenceRegistry } from "../../server/ws/ws-presence";
 import { parseCookieHeader } from "../../server/ws/ws-auth";
 import type { AuthenticatedWsClient } from "../../server/ws/ws-types";
@@ -276,5 +277,25 @@ describe("Phase 2 WebSocket presence, cookie parsing, uploads, and RTC config", 
     expect(
       registerInputSchema.safeParse({ username: "bad user!", password: "StrongPass123" }).success,
     ).toBe(false);
+  });
+
+  it("normalizes legacy sslmode aliases to verify-full when SSL is enabled", () => {
+    expect(
+      normalizeDatabaseConnectionString(
+        "postgresql://user:pass@ep-demo.neon.tech/neondb?sslmode=require",
+        true,
+      ),
+    ).toBe("postgresql://user:pass@ep-demo.neon.tech/neondb?sslmode=verify-full");
+
+    expect(
+      normalizeDatabaseConnectionString(
+        "postgresql://user:pass@ep-demo.neon.tech/neondb?uselibpqcompat=true&sslmode=require",
+        true,
+      ),
+    ).toBe("postgresql://user:pass@ep-demo.neon.tech/neondb?uselibpqcompat=true&sslmode=require");
+
+    expect(
+      normalizeDatabaseConnectionString("postgresql://user:pass@localhost:5432/talko", false),
+    ).toBe("postgresql://user:pass@localhost:5432/talko");
   });
 });

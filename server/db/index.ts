@@ -11,6 +11,33 @@ export type AppDatabase = NodePgDatabase<typeof schema>;
 let poolInstance: pkg.Pool | null = null;
 let dbInstance: AppDatabase | null = null;
 
+export function normalizeDatabaseConnectionString(rawUrl: string, useSsl: boolean): string {
+  try {
+    const parsed = new URL(rawUrl);
+    const sslMode = parsed.searchParams.get("sslmode");
+    const libpqCompat = parsed.searchParams.get("uselibpqcompat");
+
+    if (
+      useSsl &&
+      libpqCompat !== "true" &&
+      (sslMode === "prefer" || sslMode === "require" || sslMode === "verify-ca")
+    ) {
+      // Explicitly promote legacy sslmode aliases to verify-full so pg-connection-string uses strict TLS without warnings
+      parsed.searchParams.set("sslmode", "verify-full");
+      return parsed.toString();
+    }
+
+    if (useSsl && !sslMode && libpqCompat !== "true") {
+      parsed.searchParams.set("sslmode", "verify-full");
+      return parsed.toString();
+    }
+
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 export function getPool(): pkg.Pool {
   if (!poolInstance) {
     const env = getEnv();
@@ -20,10 +47,11 @@ export function getPool(): pkg.Pool {
       env.DATABASE_URL.includes("sslmode=require") ||
       env.DATABASE_URL.includes("sslmode=verify-full");
     const useSsl = env.DB_SSL && (!isLocalHost || requiresSsl);
+    const connectionString = normalizeDatabaseConnectionString(env.DATABASE_URL, useSsl);
 
     poolInstance = new Pool({
-      connectionString: env.DATABASE_URL,
-      ssl: useSsl ? { rejectUnauthorized: false } : false,
+      connectionString,
+      ...(useSsl ? {} : { ssl: false }),
       max: 20,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 20_000,
