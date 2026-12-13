@@ -19,6 +19,8 @@ services:
         value: "1"
       - key: BCRYPT_SALT_ROUNDS
         value: "12"
+      - key: FRIEND_REQUEST_COOLDOWN_SECONDS
+        value: "300"
       - key: DATABASE_URL
         sync: false
       - key: JWT_ACCESS_SECRET

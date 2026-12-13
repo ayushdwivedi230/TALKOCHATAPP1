@@ -1,7 +1,10 @@
 import dotenv from "dotenv";
 import { z } from "zod";
 
-dotenv.config({ override: process.env.NODE_ENV !== "test" });
+// In development, allow .env to override stale shell variables; in production/test, respect platform env vars (Render/Docker/CI).
+dotenv.config({
+  override: process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "test",
+});
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),

@@ -30,10 +30,13 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
      - **Build Command**: `npm ci && npm run build`
      - **Start Command**: `npm run db:migrate && npm start`
      - **Health Check Path**: `/api/health` (liveness) and `/api/ready` (DB readiness)
-   - Configure secret environment variables in Render Dashboard:
+   - Configure secret environment variables in Render Dashboard -> **Environment** (when not auto-synced via Blueprint, or when upgrading a service that only had legacy `JWT_SECRET`):
      - `DATABASE_URL` (Neon connection string)
+     - `JWT_ACCESS_SECRET` (cryptographically random string, >= 32 chars)
+     - `JWT_REFRESH_SECRET` (separate cryptographically random string, >= 32 chars, distinct from `JWT_ACCESS_SECRET`)
      - `CORS_ORIGIN` (`https://<your-service>.onrender.com`)
      - `COOKIE_SECURE=true`, `TRUST_PROXY=1`
+     - Remove legacy `JWT_SECRET` if present (Talko v2+ ignores it and requires `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`).
      - Optional: `REDIS_URL` (Render Key Value / Upstash), `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`
    - **Persistent Media Disk**: Mount a Render Persistent Disk at `/opt/render/project/src/uploads` (matching `UPLOAD_DIR=uploads`) if storing uploaded attachments locally on the instance; for stateless multi-instance deployments, mount shared NFS or swap `uploads.service.ts` to object storage (S3/R2).
 
