@@ -1,27 +1,34 @@
+import { lazy, Suspense, type ComponentType } from "react";
 import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "./lib/auth";
-import AuthPage from "@/pages/auth";
-import ChatPage from "@/pages/chat";
 
-function ProtectedRoute({ component: Component }: { component: () => JSX.Element }) {
-  const { isAuthenticated, isLoading } = useAuth();
-  
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm text-muted-foreground">Loading...</p>
-        </div>
+const LandingPage = lazy(() => import("@/pages/landing"));
+const AuthPage = lazy(() => import("@/pages/auth"));
+const ChatPage = lazy(() => import("@/pages/chat"));
+
+function PageLoader({ label = "Loading..." }: { label?: string }) {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-9 h-9 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs font-mono text-muted-foreground">{label}</p>
       </div>
-    );
+    </div>
+  );
+}
+
+function ProtectedRoute({ component: Component }: { component: ComponentType }) {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <PageLoader label="Restoring session..." />;
   }
-  
-  return isAuthenticated ? <Component /> : <Redirect to="/" />;
+
+  return isAuthenticated ? <Component /> : <Redirect to="/auth" />;
 }
 
 function ChatPageWrapper() {
@@ -30,13 +37,18 @@ function ChatPageWrapper() {
 
 function Router() {
   return (
-    <Switch>
-      <Route path="/" component={AuthPage} />
-      <Route path="/chat" component={ChatPageWrapper} />
-      <Route>
-        <Redirect to="/" />
-      </Route>
-    </Switch>
+    <Suspense fallback={<PageLoader />}>
+      <Switch>
+        <Route path="/" component={LandingPage} />
+        <Route path="/auth" component={AuthPage} />
+        <Route path="/login" component={AuthPage} />
+        <Route path="/register" component={AuthPage} />
+        <Route path="/chat" component={ChatPageWrapper} />
+        <Route>
+          <Redirect to="/" />
+        </Route>
+      </Switch>
+    </Suspense>
   );
 }
 

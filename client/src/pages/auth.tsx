@@ -1,102 +1,171 @@
-import { useState } from 'react';
-import { useLocation } from 'wouter';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
-import { MessageCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { useToast } from '@/hooks/use-toast';
-import { useAuth } from '@/lib/auth';
-import { loginSchema, insertUserSchema } from '@shared/schema';
-import { apiRequest } from '@/lib/queryClient';
-import type { User } from '@shared/schema';
-import { z } from 'zod';
+import { useState, useEffect } from "react";
+import { Link, useLocation, useSearch } from "wouter";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation } from "@tanstack/react-query";
+import { Eye, EyeOff, ArrowLeft, ShieldCheck, Moon, Sun } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { TalkoLogo } from "@/components/brand/TalkoLogo";
+import { WelcomeCorrespondenceIllustration } from "@/components/brand/Illustrations";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/lib/auth";
+import { loginInputSchema, registerInputSchema, type PublicUser } from "@shared/types";
+import { apiRequest } from "@/lib/queryClient";
+import { z } from "zod";
 
-type AuthMode = 'login' | 'signup';
+type AuthMode = "login" | "signup";
 
 export default function AuthPage() {
-  const [mode, setMode] = useState<AuthMode>('login');
+  const searchStr = useSearch();
+  const initialMode: AuthMode = new URLSearchParams(searchStr).get("mode") === "signup" ? "signup" : "login";
+  const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [showPassword, setShowPassword] = useState(false);
+  const [dark, setDark] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { login } = useAuth();
+  const { login, isAuthenticated } = useAuth();
 
-  const formSchema = mode === 'login' ? loginSchema : insertUserSchema.extend({
-    username: z.string().min(3, "Username must be at least 3 characters"),
-    password: z.string().min(6, "Password must be at least 6 characters"),
-  });
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
 
-  const form = useForm({
+  useEffect(() => {
+    if (isAuthenticated) {
+      setLocation("/chat");
+    }
+  }, [isAuthenticated, setLocation]);
+
+  const formSchema = mode === "login" ? loginInputSchema : registerInputSchema;
+
+  const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      username: '',
-      password: '',
+      username: "",
+      password: "",
     },
   });
+
+  const watchedPassword = form.watch("password") ?? "";
+  const passwordChecks = [
+    { label: "8+ characters", ok: watchedPassword.length >= 8 },
+    { label: "Uppercase", ok: /[A-Z]/.test(watchedPassword) },
+    { label: "Lowercase", ok: /[a-z]/.test(watchedPassword) },
+    { label: "Number", ok: /[0-9]/.test(watchedPassword) },
+  ];
 
   const authMutation = useMutation({
     mutationFn: async (data: z.infer<typeof formSchema>) => {
-      const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
-      const response = await apiRequest('POST', endpoint, data);
-      const jsonData = await response.json() as { user: User; token: string };
-      return jsonData;
+      const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
+      return apiRequest<{ user: PublicUser }>("POST", endpoint, data);
     },
-    onSuccess: (data: { user: User; token: string }) => {
-      login(data.user, data.token);
+    onSuccess: (data) => {
+      login(data.user);
       toast({
-        title: mode === 'login' ? 'Welcome back!' : 'Account created!',
-        description: `Successfully ${mode === 'login' ? 'logged in' : 'registered'} as ${data.user.username}`,
+        title: mode === "login" ? "Welcome back" : "Account created",
+        description: `Signed in as ${data.user.username}`,
       });
-      setLocation('/chat');
+      setLocation("/chat");
     },
     onError: (error: Error) => {
       toast({
-        variant: 'destructive',
-        title: 'Authentication failed',
-        description: error.message || 'Please check your credentials and try again.',
+        variant: "destructive",
+        title: "Authentication failed",
+        description: error.message || "Please check your credentials and try again.",
       });
     },
   });
 
-  const onSubmit = (data: z.infer<typeof formSchema>) => {
-    authMutation.mutate(data);
-  };
-
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background via-background to-primary/5">
-      <Card className="w-full max-w-md shadow-xl">
-        <CardHeader className="space-y-4 text-center pb-8">
-          <div className="flex justify-center mb-2">
-            <div className="w-16 h-16 rounded-2xl bg-primary flex items-center justify-center">
-              <MessageCircle className="w-9 h-9 text-primary-foreground" />
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-background text-foreground">
+      {/* Left Warm Editorial Pane */}
+      <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between p-10 border-r border-border bg-sidebar">
+        <div className="flex items-center justify-between">
+          <Link href="/">
+            <TalkoLogo size="md" />
+          </Link>
+        </div>
+
+        <div className="space-y-6 max-w-md">
+          <div className="py-2">
+            <WelcomeCorrespondenceIllustration />
+          </div>
+          <h2 className="font-editorial text-3xl font-medium tracking-tight leading-tight">
+            Focused correspondence, without the clutter.
+          </h2>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Warm ivory threads, botanical wallpapers, rotating HttpOnly session security, voice notes, and peer calling built for everyday calm.
+          </p>
+          <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground pt-2">
+            <ShieldCheck className="w-4 h-4 text-primary" />
+            HttpOnly cookie sessions • CSRF protected
+          </div>
+        </div>
+
+        <p className="text-xs text-muted-foreground">Talko Messaging Platform</p>
+      </aside>
+
+      {/* Right Form Pane */}
+      <main className="lg:col-span-7 flex flex-col justify-center items-center p-6 sm:p-10 relative">
+        <div className="absolute top-5 right-5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setDark((d) => !d)}
+            aria-label="Toggle appearance"
+            className="rounded-xl"
+          >
+            {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </Button>
+        </div>
+
+        <div className="w-full max-w-md space-y-7">
+          <div className="flex items-center justify-between">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to overview
+            </Link>
+            <div className="lg:hidden">
+              <TalkoLogo size="sm" />
             </div>
           </div>
-          <div>
-            <CardTitle className="text-3xl font-bold bg-gradient-to-r from-primary to-primary/70 bg-clip-text text-transparent">
-              Talko
-            </CardTitle>
-            <CardDescription className="text-base mt-2">
-              {mode === 'login' ? 'Welcome back! Sign in to continue' : 'Create your account to get started'}
-            </CardDescription>
+
+          <div className="space-y-1.5">
+            <h1 className="font-editorial text-3xl font-medium tracking-tight">
+              {mode === "login" ? "Welcome back" : "Create your Talko account"}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {mode === "login"
+                ? "Sign in to pick up where your conversations left off."
+                : "Choose a username and password to join Talko."}
+            </p>
           </div>
-        </CardHeader>
-        <CardContent>
+
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <form
+              onSubmit={form.handleSubmit((data) => authMutation.mutate(data))}
+              className="space-y-4"
+            >
               <FormField
                 control={form.control}
                 name="username"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Username</FormLabel>
+                    <FormLabel className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Username
+                    </FormLabel>
                     <FormControl>
                       <Input
                         {...field}
-                        placeholder="Enter your username"
+                        placeholder="e.g. elena.vance"
                         autoComplete="username"
                         disabled={authMutation.isPending}
+                        className="h-11 bg-card rounded-xl"
                         data-testid="input-username"
                       />
                     </FormControl>
@@ -104,67 +173,103 @@ export default function AuthPage() {
                   </FormItem>
                 )}
               />
+
               <FormField
                 control={form.control}
                 name="password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Password</FormLabel>
+                    <FormLabel className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Password
+                    </FormLabel>
                     <FormControl>
-                      <Input
-                        {...field}
-                        type="password"
-                        placeholder="Enter your password"
-                        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                        disabled={authMutation.isPending}
-                        data-testid="input-password"
-                      />
+                      <div className="relative">
+                        <Input
+                          {...field}
+                          type={showPassword ? "text" : "password"}
+                          placeholder="Enter your password"
+                          autoComplete={mode === "login" ? "current-password" : "new-password"}
+                          disabled={authMutation.isPending}
+                          className="h-11 bg-card pr-10 rounded-xl"
+                          data-testid="input-password"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </FormControl>
+                    {mode === "signup" && (
+                      <div className="flex flex-wrap gap-2 pt-1.5">
+                        {passwordChecks.map((chk) => (
+                          <span
+                            key={chk.label}
+                            className={`text-[11px] font-mono px-2 py-0.5 rounded-lg border ${
+                              chk.ok
+                                ? "border-primary/45 text-primary bg-primary/10"
+                                : "border-border text-muted-foreground"
+                            }`}
+                          >
+                            {chk.ok ? "✓" : "•"} {chk.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}
               />
+
               <Button
                 type="submit"
-                className="w-full"
+                className="w-full h-11 font-medium rounded-xl"
                 disabled={authMutation.isPending}
                 data-testid="button-submit"
               >
                 {authMutation.isPending ? (
                   <span className="flex items-center gap-2">
                     <span className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
-                    {mode === 'login' ? 'Signing in...' : 'Creating account...'}
+                    {mode === "login" ? "Signing in..." : "Creating account..."}
                   </span>
+                ) : mode === "login" ? (
+                  "Sign In"
                 ) : (
-                  mode === 'login' ? 'Sign In' : 'Sign Up'
+                  "Create Account"
                 )}
               </Button>
             </form>
           </Form>
 
-          <div className="mt-6 text-center">
+          <div className="pt-2 border-t border-border text-center">
             <button
+              type="button"
               onClick={() => {
-                setMode(mode === 'login' ? 'signup' : 'login');
+                setMode(mode === "login" ? "signup" : "login");
                 form.reset();
               }}
               className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               disabled={authMutation.isPending}
               data-testid="button-toggle-mode"
             >
-              {mode === 'login' ? (
+              {mode === "login" ? (
                 <>
-                  Don't have an account? <span className="text-primary font-semibold">Sign up</span>
+                  New to Talko?{" "}
+                  <span className="text-primary font-semibold">Create an account</span>
                 </>
               ) : (
                 <>
-                  Already have an account? <span className="text-primary font-semibold">Sign in</span>
+                  Already have an account?{" "}
+                  <span className="text-primary font-semibold">Sign in</span>
                 </>
               )}
             </button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </main>
     </div>
   );
 }

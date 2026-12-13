@@ -1,0 +1,61 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: talko-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-talko}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-talko_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-talko}
+    ports:
+      - "5432:5432"
+    volumes:
+      - talko_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-talko} -d ${POSTGRES_DB:-talko}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: talko-redis
+    restart: unless-stopped
+    profiles: ["redis"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: talko-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-talko}:${POSTGRES_PASSWORD:-talko_dev_password}@postgres:5432/${POSTGRES_DB:-talko}
+      DB_SSL: "false"
+      REDIS_URL: ${REDIS_URL:-}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-this-local-compose-access-secret-min-32-chars}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-this-local-compose-refresh-secret-min-32-chars}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "5000:5000"
+    volumes:
+      - talko_uploads:/app/uploads
+    command: sh -c "npx tsx server/db/migrate.ts && node dist/index.js"
+
+volumes:
+  talko_pgdata:
+  talko_uploads:
